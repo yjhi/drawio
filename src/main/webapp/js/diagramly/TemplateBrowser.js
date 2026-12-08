@@ -2021,7 +2021,7 @@ EditorUi.prototype.getNewDialogStorages = function(current)
 {
 	var modes = [];
 	var all = [App.MODE_GOOGLE, App.MODE_ONEDRIVE, App.MODE_M365, App.MODE_GITHUB,
-		App.MODE_GITLAB, App.MODE_TRELLO, App.MODE_DEVICE, App.MODE_BROWSER];
+		App.MODE_GITLAB, App.MODE_TRELLO, App.MODE_S3, App.MODE_DEVICE, App.MODE_BROWSER];
 	var local = !EditorUi.isElectronApp && !mxClient.IS_CHROMEAPP;
 
 	for (var i = 0; i < all.length; i++)

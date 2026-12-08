@@ -4606,6 +4606,21 @@
 				}, parent, null, false);
 			}
 			
+			if (editorUi.isModeReady(App.MODE_S3))
+			{
+				menu.addItem(editorUi.getTitleForService(App.MODE_S3) + '...', null, function()
+				{
+					pickFileFromService(editorUi.s3);
+				}, parent);
+			}
+			else if (editorUi.isModeEnabled(App.MODE_S3))
+			{
+				menu.addItem(editorUi.getTitleForService(App.MODE_S3) + ' (' + mxResources.get('loading') + '...)', null, function()
+				{
+					// do nothing
+				}, parent, null, false);
+			}
+			
 			menu.addSeparator(parent);
 
 			if (isLocalStorage && urlParams['browser'] != '0')
@@ -6476,6 +6491,21 @@
 			else if (editorUi.isModeEnabled(App.MODE_TRELLO))
 			{
 				menu.addItem(mxResources.get('trello') + ' (' + mxResources.get('loading') + '...)', null, function()
+				{
+					// do nothing
+				}, parent, null, false);
+			}
+			
+			if (editorUi.isModeReady(App.MODE_S3))
+			{
+				menu.addItem(editorUi.getTitleForService(App.MODE_S3) + '...', null, function()
+				{
+					editorUi.pickFile(App.MODE_S3);
+				}, parent);
+			}
+			else if (editorUi.isModeEnabled(App.MODE_S3))
+			{
+				menu.addItem(editorUi.getTitleForService(App.MODE_S3) + ' (' + mxResources.get('loading') + '...)', null, function()
 				{
 					// do nothing
 				}, parent, null, false);

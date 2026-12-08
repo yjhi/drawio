@@ -1203,6 +1203,7 @@ topRight=Top Right
 transparent=Transparent
 transparentBackground=Transparent Background
 trello=Trello
+s3=S3
 tryAgain=Try again
 tryOpeningViaThisPage=Try opening via this page, then click "Open with draw.io" button in the top right corner.
 turn=Rotate Shape Only by 90°

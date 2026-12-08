@@ -6392,6 +6392,11 @@ var SaveDialog = function(editorUi, title, saveFn, disabledModes, data, mimeType
 
 		addStorageEntry(App.MODE_TRELLO);
 
+		if (editorUi.s3 != null && !editorUi.s3.isReadOnly())
+		{
+			addStorageEntry(App.MODE_S3);
+		}
+
 		var allowDevice = urlParams['noDevice'] != '1' && (!Editor.useLocalStorage ||
 			urlParams['storage'] == 'device' || editorUi.getCurrentFile() != null);
 

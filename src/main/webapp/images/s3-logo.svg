@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect width="64" height="64" rx="10" fill="#232F3E"/>
+  <path d="M14 16h36l-4 32a4 4 0 0 1-4 3.6H22a4 4 0 0 1-4-3.6z" fill="#FF9900"/>
+  <path d="M14 16h36l-1 8H15z" fill="#FFB84D"/>
+  <ellipse cx="32" cy="24" rx="18" ry="4" fill="#232F3E" opacity="0.25"/>
+  <text x="32" y="43" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="bold"
+        text-anchor="middle" fill="#232F3E">S3</text>
+</svg>

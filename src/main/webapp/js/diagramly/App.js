@@ -269,6 +269,11 @@ App.MODE_BROWSER = 'browser';
 App.MODE_TRELLO = 'trello';
 
 /**
+ * S3 Mode
+ */
+App.MODE_S3 = 's3';
+
+/**
  * Embed App Mode
  */
 App.MODE_EMBED = 'embed';
@@ -309,6 +314,8 @@ App.storages[App.MODE_DEVICE] = {title: 'device', logo: 'osa_drive-harddisk.png'
 	// Configurable (see Init.js)
 	get url() { return window.DRAWIO_APP_ICON_URL || 'https://get.draw.io/'; }};
 App.storages[App.MODE_BROWSER] = {title: 'browser', logo: 'osa_database.png'};
+App.storages[App.MODE_S3] = {client: 's3', title: 's3', char: 'B',
+	logo: 's3-logo.svg'};
 
 /**
  * OneDrive Client JS (file/folder picker). This is a slightly modified version to allow using accessTokens.
@@ -2599,6 +2606,30 @@ App.prototype.init = function()
 		if (window.console != null)
 		{
 			console.log('GitLabClient disabled: ' + e.message);
+		}
+	}
+
+	/**
+	 * Creates the S3 client if the storage is configured on the server (see
+	 * js/S3Config.js, which is generated from the environment variables).
+	 */
+	try
+	{
+		this.s3 = (window.DRAWIO_S3_CONFIG != null &&
+			window.DRAWIO_S3_CONFIG.enabled === true && urlParams['s3'] != '0') ?
+			new S3Client(this) : null;
+
+		if (this.s3 != null)
+		{
+			// Notifies listeners of new client
+			this.fireEvent(new mxEventObject('clientLoaded', 'client', this.s3));
+		}
+	}
+	catch (e)
+	{
+		if (window.console != null)
+		{
+			console.log('S3Client disabled: ' + e.message);
 		}
 	}
 
@@ -7530,6 +7561,10 @@ App.prototype.isModeEnabled = function(mode)
 	{
 		return this.m365 != null;
 	}
+	else if (mode == App.MODE_S3)
+	{
+		return this.s3 != null;
+	}
 	else
 	{
 		return false;
@@ -7604,7 +7639,8 @@ App.prototype.checkNewFile = function(mode, folderId, filename, success, cancel,
 {
 	var client = (mode == App.MODE_ONEDRIVE) ? this.oneDrive :
 		((mode == App.MODE_M365) ? this.m365 : ((mode == App.MODE_GITHUB) ?
-		this.gitHub : ((mode == App.MODE_GITLAB) ? this.gitLab : null)));
+		this.gitHub : ((mode == App.MODE_GITLAB) ? this.gitLab :
+		((mode == App.MODE_S3) ? this.s3 : null))));
 
 	// Try again of the error checks again (see handleErrorThenCancel)
 	var error = mxUtils.bind(this, function(e)
@@ -7791,6 +7827,10 @@ App.prototype.createFile = function(title, data, libs, mode, done, replace, fold
 			else if (mode == App.MODE_GITLAB && this.gitLab != null)
 			{
 				this.gitLab.insertFile(title, data, fileCreated, error, false, folderId, null, overwrite);
+			}
+			else if (mode == App.MODE_S3 && this.s3 != null)
+			{
+				this.s3.insertFile(title, data, fileCreated, error, false, folderId, null, overwrite);
 			}
 			else if (mode == App.MODE_TRELLO && this.trello != null)
 			{
@@ -10082,7 +10122,11 @@ App.prototype.getTitleForService = function(name)
 {
 	var storage = (name != null) ? App.storages[name] : null;
 
-	if (storage != null)
+	if (name == App.MODE_S3 && this.s3 != null)
+	{
+		return this.s3.getTitle();
+	}
+	else if (storage != null)
 	{
 		return mxResources.get(storage.title);
 	}
@@ -10178,6 +10222,14 @@ App.prototype.pickFolder = function(mode, fn, enabled, direct, force, returnPick
 			fn(cardId);
 		}));
 	}
+	else if (enabled && mode == App.MODE_S3 && this.s3 != null)
+	{
+		this.s3.pickFolder(mxUtils.bind(this, function(folderId)
+		{
+			resume();
+			fn(folderId);
+		}), direct);
+	}
 	else
 	{
 		EditorUi.prototype.pickFolder.apply(this, arguments);
@@ -10264,12 +10316,26 @@ App.prototype.exportFile = function(data, filename, mimeType, base64Encoded, mod
 			}), false, folderId);
 		}
 	}
+	else if (mode == App.MODE_S3)
+	{
+		if (this.s3 != null && this.spinner.spin(document.body, mxResources.get('saving')))
+		{
+			// Must insert file as library to force the file to be written
+			this.s3.insertFile(filename, data, mxUtils.bind(this, function()
+			{
+				this.spinner.stop();
+			}), mxUtils.bind(this, function(resp)
+			{
+				this.spinner.stop();
+				this.handleError(resp);
+			}), true, folderId, base64Encoded);
+		}
+	}
 	else if (mode == App.MODE_BROWSER)
 	{
 		if (window.StorageFile != null && !base64Encoded &&
 			this.spinner.spin(document.body, mxResources.get('saving')))
-		{
-			var file = data.substring(0, 10) == '<mxlibrary' ?
+		{			var file = data.substring(0, 10) == '<mxlibrary' ?
 				new StorageLibrary(this, data, filename) :
 				new StorageFile(this, data, filename)
 

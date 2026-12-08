@@ -674,6 +674,8 @@ OUTPUT FILES (in src/main/webapp/js/):
 				<file name="GitLabFile.js" />
 				<file name="GitLabLibrary.js" />
 				<file name="GitLabClient.js" />
+				<file name="S3File.js" />
+				<file name="S3Client.js" />
 				<file name="DrawioComment.js" />
 				<file name="DriveComment.js" />
 			</sources>

@@ -109,6 +109,16 @@
     <servlet-name>DropboxAuthServlet</servlet-name>
     <url-pattern>/dropbox</url-pattern>
   </servlet-mapping>
+  <servlet>
+    <description/>
+    <display-name>S3Servlet</display-name>
+    <servlet-name>S3Servlet</servlet-name>
+    <servlet-class>com.mxgraph.online.S3Servlet</servlet-class>
+  </servlet>
+  <servlet-mapping>
+    <servlet-name>S3Servlet</servlet-name>
+    <url-pattern>/s3/*</url-pattern>
+  </servlet-mapping>
   <mime-mapping>
     <extension>css</extension>
     <mime-type>text/css</mime-type>
