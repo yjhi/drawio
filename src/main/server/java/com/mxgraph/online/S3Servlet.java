@@ -25,6 +25,10 @@
  *   GET    /s3/file?key=    content of the given object
  *   PUT    /s3/file?key=    writes the request body as the given object
  *   DELETE /s3/file?key=    deletes the given object
+ *
+ * All objects are stored below a scope folder which is taken from the
+ * Authorization header of the request: with HTTP Basic authentication the
+ * scope is users/<user name>, without the header the public scope is used.
  */
 package com.mxgraph.online;
 
@@ -38,6 +42,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -62,6 +67,8 @@ public class S3Servlet extends HttpServlet
 {
 	private static final String ALGORITHM = "AWS4-HMAC-SHA256";
 	private static final String SERVICE = "s3";
+	private static final String PUBLIC_SCOPE = "public";
+	private static final String USERS_SCOPE = "users";
 
 	private String bucket;
 	private String region;
@@ -174,11 +181,10 @@ public class S3Servlet extends HttpServlet
 			return;
 		}
 
-		String key = getKey(req);
+		String key = resolveKey(req, resp);
 
-		if (key == null || key.length() == 0)
+		if (key == null)
 		{
-			sendError(resp, 400, "Missing parameter: key");
 			return;
 		}
 
@@ -235,11 +241,10 @@ public class S3Servlet extends HttpServlet
 			return;
 		}
 
-		String key = getKey(req);
+		String key = resolveKey(req, resp);
 
-		if (key == null || key.length() == 0)
+		if (key == null)
 		{
-			sendError(resp, 400, "Missing parameter: key");
 			return;
 		}
 
@@ -278,6 +283,7 @@ public class S3Servlet extends HttpServlet
 		}
 
 		String key = getKey(req);
+		String scope = getScope(req);
 
 		if (key == null || key.length() == 0)
 		{
@@ -285,9 +291,15 @@ public class S3Servlet extends HttpServlet
 			return;
 		}
 
+		if (scope == null)
+		{
+			resp.setStatus(401);
+			return;
+		}
+
 		try
 		{
-			S3Response res = execute("HEAD", key, new byte[0], null, null);
+			S3Response res = execute("HEAD", toScopedKey(key, scope), new byte[0], null, null);
 			resp.setStatus((res.status >= 200 && res.status < 300) ? 200 : res.status);
 			String etag = res.headers.get("etag");
 
@@ -353,8 +365,150 @@ public class S3Servlet extends HttpServlet
 		return key;
 	}
 
+	/**
+	 * Returns the key for the given request inside the scope of the current
+	 * user, or null if the key is missing or the authorization header is
+	 * invalid (an error response is sent in this case).
+	 */
+	private String resolveKey(HttpServletRequest req, HttpServletResponse resp)
+		throws IOException
+	{
+		String key = getKey(req);
+
+		if (key == null || key.length() == 0)
+		{
+			sendError(resp, 400, "Missing parameter: key");
+			return null;
+		}
+
+		String scope = getScope(req);
+
+		if (scope == null)
+		{
+			sendError(resp, 401, "Invalid authorization header");
+			return null;
+		}
+
+		return toScopedKey(key, scope);
+	}
+
+	/**
+	 * Returns the scope folder of the request, which is users/<user name> for
+	 * requests with an HTTP Basic authorization header and public otherwise.
+	 * Returns null if the header is present but not valid.
+	 */
+	private static String getScope(HttpServletRequest req)
+	{
+		String header = req.getHeader("Authorization");
+
+		if (header == null || header.trim().length() == 0)
+		{
+			return PUBLIC_SCOPE;
+		}
+
+		String user = getBasicUser(header);
+
+		return (user != null) ? USERS_SCOPE + "/" + user : null;
+	}
+
+	/**
+	 * Returns the user name of the given HTTP Basic authorization header, or
+	 * null if the header is not valid.
+	 */
+	private static String getBasicUser(String header)
+	{
+		if (!header.regionMatches(true, 0, "Basic ", 0, 6))
+		{
+			return null;
+		}
+
+		try
+		{
+			String decoded = new String(Base64.getDecoder().decode(header.substring(6).trim()),
+				StandardCharsets.UTF_8);
+			int index = decoded.indexOf(':');
+			String user = ((index >= 0) ? decoded.substring(0, index) : decoded).trim();
+
+			// The name is used as a folder, so only safe characters are allowed
+			if (user.length() == 0 || user.length() > 128)
+			{
+				return null;
+			}
+
+			for (int i = 0; i < user.length(); i++)
+			{
+				char c = user.charAt(i);
+
+				if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+					(c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '@'))
+				{
+					return null;
+				}
+			}
+
+			return user;
+		}
+		catch (IllegalArgumentException e)
+		{
+			return null;
+		}
+	}
+
+	/**
+	 * Returns the given key inside the given scope. A scope at the start of the
+	 * key is removed first, so keys returned by the list endpoint can be passed
+	 * to the file endpoints unchanged.
+	 */
+	private static String toScopedKey(String key, String scope)
+	{
+		String result = stripScope(key);
+
+		return scope + ((result.length() > 0) ? "/" + result : "");
+	}
+
+	private static String stripScope(String key)
+	{
+		if (key == null)
+		{
+			return "";
+		}
+
+		String result = key.replace('\\', '/');
+
+		while (result.startsWith("/"))
+		{
+			result = result.substring(1);
+		}
+
+		if (result.equals(PUBLIC_SCOPE) || result.startsWith(PUBLIC_SCOPE + "/"))
+		{
+			result = result.substring(PUBLIC_SCOPE.length());
+		}
+		else if (result.equals(USERS_SCOPE) || result.startsWith(USERS_SCOPE + "/"))
+		{
+			result = result.substring(USERS_SCOPE.length());
+			int index = result.indexOf('/', 1);
+			result = (index >= 0) ? result.substring(index) : "";
+		}
+
+		while (result.startsWith("/"))
+		{
+			result = result.substring(1);
+		}
+
+		return result;
+	}
+
 	private void listObjects(HttpServletRequest req, HttpServletResponse resp) throws IOException
 	{
+		String scope = getScope(req);
+
+		if (scope == null)
+		{
+			sendError(resp, 401, "Invalid authorization header");
+			return;
+		}
+
 		String listPrefix = (prefix != null) ? prefix : "";
 
 		if (listPrefix.length() > 0 && !listPrefix.endsWith("/"))
@@ -366,14 +520,16 @@ public class S3Servlet extends HttpServlet
 
 		if (sub != null && sub.length() > 0)
 		{
-			sub = sub.replace('\\', '/');
+			sub = stripScope(sub);
+		}
 
-			while (sub.startsWith("/"))
-			{
-				sub = sub.substring(1);
-			}
+		listPrefix += (sub != null) ? sub : "";
+		listPrefix = toScopedKey(listPrefix, scope);
 
-			listPrefix += sub;
+		// Avoids matching other scopes that start with the same user name
+		if (listPrefix.equals(scope))
+		{
+			listPrefix += "/";
 		}
 
 		Map<String, String> query = new TreeMap<String, String>();
@@ -478,11 +634,10 @@ public class S3Servlet extends HttpServlet
 
 	private void getObject(HttpServletRequest req, HttpServletResponse resp) throws IOException
 	{
-		String key = getKey(req);
+		String key = resolveKey(req, resp);
 
-		if (key == null || key.length() == 0)
+		if (key == null)
 		{
-			sendError(resp, 400, "Missing parameter: key");
 			return;
 		}
 
